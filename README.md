@@ -2,7 +2,7 @@
   <img src="images/stratocloud.png" alt="StratoCloud" width="260">
 </p>
 
-Strato Cloud Take Home
+# Strato Cloud Take Home
 
 Simple React.js app that consumes the Go API and displays the table with live-computed values.
 
