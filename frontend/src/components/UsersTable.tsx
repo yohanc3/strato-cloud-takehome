@@ -61,7 +61,7 @@ const columns: ColumnDef<UserRow>[] = [
     accessorKey: 'name',
     header: 'Human User',
     sortingFn: 'text',
-    cell: ({ row }) => <span className="font-medium text-zinc-950">{row.original.name}</span>,
+    cell: ({ row }) => <span className="font-medium text-navy">{row.original.name}</span>,
   },
   { accessorKey: 'createdAt', header: 'Create Date', sortingFn: 'basic', cell: dateCell },
   {
@@ -110,7 +110,7 @@ const columns: ColumnDef<UserRow>[] = [
           <CircleCheck className="size-4" /> Yes
         </span>
       ) : (
-        <span className="inline-flex items-center gap-1.5 text-zinc-600">
+        <span className="inline-flex items-center gap-1.5 text-brand-muted">
           <CircleMinus className="size-4" /> No
         </span>
       ),
@@ -156,20 +156,20 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
-          Users
+        <h1 className="flex items-center gap-3 text-xl font-semibold tracking-tight sm:text-3xl">
+          Users &amp; Access Dashboard
           <span
-            className="rounded-md bg-zinc-100 px-2 py-0.5 text-sm font-medium text-zinc-600"
+            className="rounded-md bg-mint/25 px-2 py-0.5 text-sm font-medium text-slate-ink"
             aria-live="polite"
           >
             {rows.length}
           </span>
         </h1>
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium shadow-xs hover:bg-muted">
+          <DropdownMenuTrigger className="flex cursor-pointer items-center gap-2 rounded-lg bg-mint px-4 py-2 text-sm font-semibold text-navy hover:bg-mint/85">
             <ListFilter className="size-4" /> Filters
             {activeFilters.length > 0 && (
-              <span className="text-indigo-700">{activeFilters.length}</span>
+              <span className="text-slate-ink">{activeFilters.length}</span>
             )}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-72">
@@ -209,14 +209,14 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
             <button
               key={column.id}
               aria-label={`Remove filter: ${label}`}
-              className="flex cursor-pointer items-center gap-2 rounded-md bg-zinc-100 px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-200"
+              className="flex cursor-pointer items-center gap-2 rounded-md bg-mint/20 px-2.5 py-1.5 text-xs font-medium hover:bg-mint/35"
               onClick={() => column.setFilterValue(undefined)}
             >
               {label} <X className="size-3.5" />
             </button>
           ))}
           <button
-            className="cursor-pointer px-2 text-sm font-medium text-indigo-700 hover:underline"
+            className="cursor-pointer px-2 text-sm font-medium text-slate-ink hover:underline"
             onClick={() => table.resetColumnFilters()}
           >
             Clear filters
@@ -225,7 +225,7 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
       )}
       <div className="mt-5 overflow-hidden rounded-xl border">
         <Table aria-label="Users" className="tabular-nums">
-          <TableHeader className="bg-zinc-50">
+          <TableHeader className="bg-muted">
             <TableRow>
               {table.getFlatHeaders().map(({ id, column }) => {
                 const direction = column.getIsSorted()
@@ -235,7 +235,7 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
                   <TableHead
                     key={id}
                     scope="col"
-                    className="px-4 first:pl-5 first:sticky first:left-0 first:z-10 first:bg-zinc-50"
+                    className="px-4 first:pl-5 first:sticky first:left-0 first:z-10 first:bg-muted"
                     aria-sort={
                       direction === 'asc'
                         ? 'ascending'
@@ -246,21 +246,20 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
                   >
                     <button
                       onClick={column.getToggleSortingHandler()}
-                      className="flex w-full cursor-pointer flex-col items-start py-2.5 text-[13px] text-zinc-700 hover:text-indigo-700"
+                      className="flex w-full cursor-pointer flex-col items-start py-2.5 text-[13px] text-slate-ink hover:text-teal-800"
                     >
                       <span className="flex items-center gap-1.5">
                         {String(column.columnDef.header)}
                         <Arrow
                           className={
-                            direction ? 'size-3.5 text-indigo-600' : 'size-3.5 text-zinc-400'
+                            direction ? 'size-3.5 text-navy' : 'size-3.5 text-brand-muted/70'
                           }
                         />
                       </span>
                       {thresholdHints[id] && (
-                        <span className="flex items-center gap-1 text-xs font-normal text-zinc-600">
+                        <span className="flex items-center gap-1 text-xs font-normal text-brand-muted">
                           <span aria-hidden="true" className="size-2.5 rounded-xs bg-red-700" />
-                          <span className="sr-only">Red</span>
-                          → {thresholdHints[id]}
+                          <span className="sr-only">Red</span>→ {thresholdHints[id]}
                         </span>
                       )}
                     </button>
@@ -275,7 +274,7 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
                 {row.getVisibleCells().map((cell) => (
                   <TableCell
                     key={cell.id}
-                    className="h-14 px-4 text-zinc-700 first:pl-5 first:sticky first:left-0 first:bg-white"
+                    className="h-14 px-4 text-slate-ink first:pl-5 first:sticky first:left-0 first:bg-white"
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
