@@ -8,9 +8,10 @@ Simple React.js app that consumes the Go API and displays the table with live-co
 
 My implementation contains a simple, yet extensible, backend and frontend. I purposefully chose to lean towards extensibility & modularity, even though this is only a take-home assesment. The reason lies in the nature of security compliance systems, where they are expected to be adaptable to lots of new feature requests.
 
-**AI disclosure**
-
-AI was used in the creation of this take home during some part of development, debugging & research, but architectural decision making was always 100% human-driven
+> [!NOTE]
+> **AI disclosure**
+>
+> AI was used in the creation of this take home during some part of development, debugging & research, but architectural decision making was always 100% human-driven
 
 ## How to run
 
@@ -35,7 +36,8 @@ Open the dashboard at http://localhost:5173.
 
 ## Unit tests
 
-Note: Due to only adding unit tests, mocked responses in the frontend can conceal incompatibilities between the actual backend and frontend API contracts.
+> [!NOTE]
+> Due to only adding unit tests, mocked responses in the frontend can conceal incompatibilities between the actual backend and frontend API contracts.
 
 Run each block from the repository root after installing the frontend dependencies. Both suites run with the servers stopped.
 
@@ -73,9 +75,14 @@ npm test
 
 ## Architecture & trade-offs
 
+### Architecture
+
+This system consists of a Go backend with a single API `/api/users`, SQLite with a pure Go driver, and Goose (Go library) for database migration management. The frontend uses React.js + Tailwind CSS for UI styling, shadcn/ui for UI components, and TanStack Table for filtering, sorting, and pagination controls. See the system design diagram below.
+
 ![The React dashboard requests users from the Go API, which queries SQLite for a page and a total count. Goose runs migrations and seeds 190 users at startup.](images/system-design.png)
 
-Architectural trade-offs
+### Tradeoffs
+
 1. **SQLite + Go driver**
 
 For this exercise, I chose SQLite instead of an in-memory data store, and a simple Go driver, to model more closely how this system would integrate with databases.
