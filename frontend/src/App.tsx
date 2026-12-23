@@ -1,32 +1,38 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
-import { getUsers, type User } from './api'
+import { getUsers, type UsersPage } from './api'
 import { UsersTable } from './components/UsersTable'
+import type { UsersQuery } from './usersQuery'
 import { DAY_MS, formatDate, todayUTC } from './dates'
 
 function App() {
-  const [users, setUsers] = useState<User[]>([])
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [query, setQuery] = useState<UsersQuery>({
+    page: 0,
+    pageSize: 25,
+    sorting: [],
+    filters: [],
+  })
+  const [result, setResult] = useState<UsersPage>()
+  const [failed, setFailed] = useState(false)
   const [today, setToday] = useState(todayUTC)
 
+  // At UTC midnight the set of users matching a day threshold can change.
   useEffect(() => {
-    if (status !== 'loading') return
+    if (failed) return
 
-    // Let the request finish, but ignore results from a previous mount.
+    // Let the request finish, but ignore results from an earlier query or mount.
     let current = true
-    getUsers()
+    getUsers(query)
       .then((data) => {
-        if (!current) return
-        setUsers(data)
-        setStatus('ready')
+        if (current) setResult(data)
       })
       .catch(() => {
-        if (current) setStatus('error')
+        if (current) setFailed(true)
       })
     return () => {
       current = false
     }
-  }, [status])
+  }, [query, today, failed])
 
   useEffect(() => {
     const midnight = today + DAY_MS
@@ -48,26 +54,27 @@ function App() {
           <div className="flex items-center gap-2 text-xs text-white/90 sm:text-sm">
             <CalendarDays className="hidden size-4 text-mint sm:block" />
             <span className="text-right">
-              <span className="block text-mint sm:inline">As of</span>{' '}
-              {formatDate(today)} UTC
+              <span className="block text-mint sm:inline">As of</span> {formatDate(today)} UTC
             </span>
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-12">
-        {status === 'loading' && <p role="status">Loading users…</p>}
-        {status === 'error' && (
+        {!failed && !result && <p role="status">Loading users…</p>}
+        {failed && (
           <div role="alert">
             <p>Couldn’t load users. Check the API connection and try again.</p>
             <button
               className="mt-4 cursor-pointer rounded-md bg-mint px-4 py-2 text-sm font-medium text-navy hover:bg-mint/80"
-              onClick={() => setStatus('loading')}
+              onClick={() => setFailed(false)}
             >
               Retry
             </button>
           </div>
         )}
-        {status === 'ready' && <UsersTable users={users} today={today} />}
+        {!failed && result && (
+          <UsersTable {...result} today={today} query={query} onChange={setQuery} />
+        )}
       </main>
     </>
   )

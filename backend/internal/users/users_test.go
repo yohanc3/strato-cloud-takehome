@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
@@ -62,10 +63,10 @@ func setupUsers(t *testing.T, users ...User) (*http.ServeMux, *sql.DB) {
 	return mux, db
 }
 
-func requestUsers(t *testing.T, mux *http.ServeMux, method string, wantStatus int) string {
+func requestUsers(t *testing.T, mux *http.ServeMux, method, path string, wantStatus int) string {
 	t.Helper()
 
-	req := httptest.NewRequest(method, "/api/users", nil)
+	req := httptest.NewRequest(method, path, nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
@@ -83,27 +84,64 @@ func requestUsers(t *testing.T, mux *http.ServeMux, method string, wantStatus in
 func TestGetUsers(t *testing.T) {
 	want := []User{testAlice, testBob}
 	mux, _ := setupUsers(t, want...)
-	body := requestUsers(t, mux, http.MethodGet, http.StatusOK)
+	for _, tc := range []struct {
+		path  string
+		users []User
+	}{
+		{"/api/users", want},
+		{"/api/users?pageSize=all", want},
+		{"/api/users?pageSize=1&page=1", want[1:]},
+		{"/api/users?pageSize=1&page=2", []User{}},
+	} {
+		body := requestUsers(t, mux, http.MethodGet, tc.path, http.StatusOK)
+		var got UsersPage
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Total != len(want) || !slices.Equal(got.Users, tc.users) {
+			t.Errorf("%s: got %+v, want users %+v and total %d", tc.path, got, tc.users, len(want))
+		}
+	}
+}
 
-	var got []User
+func TestFilteredPage(t *testing.T) {
+	today := time.Now().UTC()
+	daysAgo := func(days int) string {
+		return today.AddDate(0, 0, -days).Format(time.DateOnly)
+	}
+
+	// Only the first three users qualify. The two equal names span separate pages.
+	users := []User{
+		{1, "Zoe", daysAgo(700), daysAgo(366), daysAgo(90), false},
+		{2, "Sam", daysAgo(700), daysAgo(366), daysAgo(90), false},
+		{3, "Sam", daysAgo(700), daysAgo(366), daysAgo(90), false},
+		{4, "Ana", daysAgo(700), daysAgo(365), daysAgo(90), false},
+		{5, "Ben", daysAgo(700), daysAgo(366), daysAgo(89), false},
+		{6, "Eve", daysAgo(700), daysAgo(366), daysAgo(90), true},
+	}
+	mux, _ := setupUsers(t, users...)
+	path := "/api/users?pageSize=1&page=1&mfa=false&inactive=true&passwordOverdue=true&sort=name&order=asc"
+	body := requestUsers(t, mux, http.MethodGet, path, http.StatusOK)
+	var got UsersPage
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %+v, want %+v", got, want)
+	if got.Total != 3 || !slices.Equal(got.Users, []User{users[2]}) {
+		t.Errorf("got %+v, want only user 3 and total 3", got)
 	}
 }
 
 func TestGetUsersEmpty(t *testing.T) {
 	mux, _ := setupUsers(t)
-	if body := requestUsers(t, mux, http.MethodGet, http.StatusOK); body != "[]" {
-		t.Errorf("got %q, want []", body)
+	body := requestUsers(t, mux, http.MethodGet, "/api/users", http.StatusOK)
+	if body != `{"users":[],"total":0}` {
+		t.Errorf("unexpected empty response %q", body)
 	}
 }
 
 func TestPostUsersNotAllowed(t *testing.T) {
 	mux, _ := setupUsers(t)
-	requestUsers(t, mux, http.MethodPost, http.StatusMethodNotAllowed)
+	requestUsers(t, mux, http.MethodPost, "/api/users", http.StatusMethodNotAllowed)
 }
 
 func TestGetUsersDatabaseError(t *testing.T) {
@@ -112,7 +150,7 @@ func TestGetUsersDatabaseError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := requestUsers(t, mux, http.MethodGet, http.StatusInternalServerError)
+	body := requestUsers(t, mux, http.MethodGet, "/api/users", http.StatusInternalServerError)
 	if body != "Failed to load users" {
 		t.Errorf("unexpected error response %q", body)
 	}

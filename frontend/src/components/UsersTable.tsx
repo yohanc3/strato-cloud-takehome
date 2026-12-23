@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
 import {
   flexRender,
+  functionalUpdate,
   getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   useReactTable,
   type ColumnDef,
 } from '@tanstack/react-table'
@@ -17,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import type { User } from '../api'
+import type { UsersQuery } from '../usersQuery'
 import { daysSince, formatDate, INACTIVE_AFTER_DAYS, PASSWORD_LIMIT_DAYS } from '../dates'
 import {
   DropdownMenu,
@@ -60,20 +60,18 @@ const columns: ColumnDef<UserRow>[] = [
   {
     accessorKey: 'name',
     header: 'Human User',
-    sortingFn: 'text',
     cell: ({ row }) => <span className="font-medium text-navy">{row.original.name}</span>,
   },
-  { accessorKey: 'createdAt', header: 'Create Date', sortingFn: 'basic', cell: dateCell },
+  { accessorKey: 'createdAt', header: 'Create Date', cell: dateCell },
   {
     accessorKey: 'passwordChangedAt',
     header: 'Password Changed Date',
-    sortingFn: 'basic',
+
     cell: dateCell,
   },
   {
     accessorKey: 'passwordAge',
     header: 'Days since change',
-    filterFn: (row) => passwordOverdue(row.original),
     cell: ({ row }) =>
       passwordOverdue(row.original) ? (
         <span className="font-semibold text-red-700">
@@ -84,11 +82,10 @@ const columns: ColumnDef<UserRow>[] = [
         row.original.passwordAge
       ),
   },
-  { accessorKey: 'lastAccessAt', header: 'Last Access Date', sortingFn: 'basic', cell: dateCell },
+  { accessorKey: 'lastAccessAt', header: 'Last Access Date', cell: dateCell },
   {
     accessorKey: 'accessAge',
     header: 'Days since access',
-    filterFn: (row) => inactive(row.original),
     cell: ({ row }) =>
       inactive(row.original) ? (
         <span className="font-semibold text-red-700">
@@ -102,8 +99,7 @@ const columns: ColumnDef<UserRow>[] = [
   {
     accessorKey: 'mfa',
     header: 'MFA',
-    sortingFn: 'basic',
-    filterFn: 'equals',
+
     cell: ({ row }) =>
       row.original.mfa ? (
         <span className="inline-flex items-center gap-1.5 text-emerald-700">
@@ -117,7 +113,19 @@ const columns: ColumnDef<UserRow>[] = [
   },
 ]
 
-export function UsersTable({ users, today }: { users: User[]; today: number }) {
+type UsersTableProps = {
+  users: User[]
+  total: number
+  today: number
+  query: UsersQuery
+  onChange: (query: UsersQuery) => void
+}
+
+export function UsersTable({ users, total, today, query, onChange }: UsersTableProps) {
+  const { page, pageSize, sorting, filters } = query
+  // The range starts after all rows on earlier pages.
+  const offset = pageSize === 'all' ? 0 : page * pageSize
+  // Compute the displayed day counts only for the users returned by Go.
   const data = useMemo(
     () =>
       users.map((user) => ({
@@ -128,13 +136,26 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
     [users, today],
   )
 
+  // React Compiler is disabled, and the table instance stays local to this component.
+  // oxlint-disable-next-line react/incompatible-library
   const table = useReactTable({
     data,
     columns,
     getRowId: (user) => String(user.id),
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
+    // SQLite has already filtered, sorted and paged these rows.
+    manualFiltering: true,
+    manualSorting: true,
+    manualPagination: true,
+    // The day-count filters hold a checkbox value, not a numeric range.
+    defaultColumn: { filterFn: 'equals' },
+    state: { sorting, columnFilters: filters },
+
+    // A new sort or filter starts on the first page of the new results.
+    onSortingChange: (update) =>
+      onChange({ ...query, page: 0, sorting: functionalUpdate(update, sorting) }),
+    onColumnFiltersChange: (update) =>
+      onChange({ ...query, page: 0, filters: functionalUpdate(update, filters) }),
     enableMultiSort: false,
     sortDescFirst: false,
   })
@@ -156,14 +177,8 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="flex items-center gap-3 text-xl font-semibold tracking-tight sm:text-3xl">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-3xl">
           Users &amp; Access Dashboard
-          <span
-            className="rounded-md bg-mint/25 px-2 py-0.5 text-sm font-medium text-slate-ink"
-            aria-live="polite"
-          >
-            {rows.length}
-          </span>
         </h1>
         <DropdownMenu>
           <DropdownMenuTrigger className="flex cursor-pointer items-center gap-2 rounded-lg bg-mint px-4 py-2 text-sm font-semibold text-navy hover:bg-mint/85">
@@ -223,7 +238,44 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
           </button>
         </div>
       )}
-      <div className="mt-5 overflow-hidden rounded-xl border">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-ink">
+        <label className="flex items-center gap-2">
+          Rows per page
+          <select
+            className="rounded-md border px-2 py-1.5"
+            value={pageSize}
+            onChange={(event) => {
+              const value = event.target.value
+              onChange({ ...query, page: 0, pageSize: value === 'all' ? 'all' : Number(value) })
+            }}
+          >
+            {[10, 25, 50, 100].map((size) => (
+              <option key={size}>{size}</option>
+            ))}
+            <option value="all">All</option>
+          </select>
+        </label>
+        <div className="flex items-center gap-3">
+          <span aria-live="polite" className="tabular-nums">
+            {rows.length ? offset + 1 : 0}–{rows.length ? offset + rows.length : 0} of {total}
+          </span>
+          <button
+            className="cursor-pointer rounded-md border px-3 py-1.5 hover:bg-muted disabled:cursor-default disabled:opacity-40"
+            disabled={page === 0}
+            onClick={() => onChange({ ...query, page: page - 1 })}
+          >
+            Previous
+          </button>
+          <button
+            className="cursor-pointer rounded-md border px-3 py-1.5 hover:bg-muted disabled:cursor-default disabled:opacity-40"
+            disabled={pageSize === 'all' || offset + rows.length >= total}
+            onClick={() => onChange({ ...query, page: page + 1 })}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+      <div className="mt-3 overflow-hidden rounded-xl border">
         <Table aria-label="Users" className="tabular-nums">
           <TableHeader className="bg-muted">
             <TableRow>
@@ -284,7 +336,7 @@ export function UsersTable({ users, today }: { users: User[]; today: number }) {
             {!rows.length && (
               <TableRow>
                 <TableCell colSpan={columns.length} className="h-24 text-center">
-                  {users.length ? 'No users match these filters.' : 'No users yet.'}
+                  {filters.length ? 'No users match these filters.' : 'No users yet.'}
                 </TableCell>
               </TableRow>
             )}

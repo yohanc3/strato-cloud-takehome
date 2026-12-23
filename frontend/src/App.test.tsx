@@ -41,8 +41,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+function pageResponse(users: User[], total = users.length): Response {
+  return Response.json({ users, total })
+}
+
 async function renderUsers(data: User[] = users) {
-  fetchUsers.mockResolvedValueOnce(Response.json(data))
+  fetchUsers.mockResolvedValueOnce(pageResponse(data))
   const user = userEvent.setup()
   render(<App />)
   await screen.findByRole('table', { name: 'Users' })
@@ -66,7 +70,7 @@ it('fetches the users endpoint and displays dates, day counts and MFA status', a
     { ...alice, passwordChangedAt: '2025-12-31', lastAccessAt: '2026-01-01' },
     bob,
   ])
-  expect(fetchUsers).toHaveBeenCalledWith('/api/users')
+  expect(fetchUsers).toHaveBeenCalledWith('/api/users?page=0&pageSize=25')
   const row = within(screen.getByRole('row', { name: /Alice/ }))
   expect(row.getAllByRole('cell').map((cell) => cell.textContent?.trim())).toEqual([
     'Alice',
@@ -95,28 +99,55 @@ it('flags passwords after 365 days and inactivity starting at 90 days independen
 })
 
 it.each([
-  ['Password older than 365 days', ['Bob', 'Cara']],
-  ['Inactive for 90+ days', ['Bob', 'Dan']],
-] as const)('filters by %s', async (label, names) => {
+  ['Password older than 365 days', 'passwordOverdue', [bob, cara]],
+  ['Inactive for 90+ days', 'inactive', [bob, dan]],
+] as const)('filters by %s', async (label, filter, matches) => {
   const user = await renderUsers()
+  fetchUsers.mockResolvedValueOnce(pageResponse([...matches]))
   await openFilters(user)
   await user.click(screen.getByRole('menuitemcheckbox', { name: label }))
   await user.keyboard('{Escape}')
-  expect(visibleNames()).toEqual(names)
+  expect(fetchUsers).toHaveBeenLastCalledWith(`/api/users?page=0&pageSize=25&${filter}=true`)
+  expect(visibleNames()).toEqual(matches.map((user) => user.name))
 })
 
 it('combines warnings with MFA and clears filters after an empty result', async () => {
   const user = await renderUsers()
+  fetchUsers
+    .mockResolvedValueOnce(pageResponse([alice, cara]))
+    .mockResolvedValueOnce(pageResponse([cara]))
+    .mockResolvedValueOnce(pageResponse([]))
+    .mockResolvedValueOnce(pageResponse([bob]))
+    .mockResolvedValueOnce(pageResponse(users))
   await openFilters(user)
   await user.click(screen.getByRole('menuitemradio', { name: 'MFA enabled' }))
   await user.click(screen.getByRole('menuitemcheckbox', { name: /Password older/ }))
   await user.click(screen.getByRole('menuitemcheckbox', { name: /Inactive/ }))
   await user.keyboard('{Escape}')
+  expect(fetchUsers).toHaveBeenLastCalledWith(
+    '/api/users?page=0&pageSize=25&mfa=true&passwordOverdue=true&inactive=true',
+  )
   expect(screen.getByText('No users match these filters.')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Remove filter: MFA enabled' }))
   expect(visibleNames()).toEqual(['Bob'])
   await user.click(screen.getByRole('button', { name: 'Clear filters' }))
   expect(visibleNames()).toEqual(users.map((u) => u.name))
+})
+
+it('requests the next page and can switch back to all users', async () => {
+  const user = userEvent.setup()
+  const firstPage = Array.from({ length: 25 }, (_, id) => ({ ...alice, id: id + 10 }))
+  fetchUsers
+    .mockResolvedValueOnce(pageResponse(firstPage, 26))
+    .mockResolvedValueOnce(pageResponse([bob], 26))
+    .mockResolvedValueOnce(pageResponse([...firstPage, bob]))
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Next' }))
+  expect(fetchUsers).toHaveBeenLastCalledWith('/api/users?page=1&pageSize=25')
+  expect(screen.getByText('26–26 of 26')).toBeInTheDocument()
+  await user.selectOptions(screen.getByLabelText('Rows per page'), 'all')
+  expect(fetchUsers).toHaveBeenLastCalledWith('/api/users?page=0&pageSize=all')
+  expect(screen.getByText('1–26 of 26')).toBeInTheDocument()
 })
 
 it('shows an empty state when the API returns no users', async () => {
@@ -127,7 +158,7 @@ it('shows an empty state when the API returns no users', async () => {
 it('recovers from an HTTP error on retry', async () => {
   fetchUsers
     .mockResolvedValueOnce(new Response(null, { status: 500 }))
-    .mockResolvedValueOnce(Response.json([alice]))
+    .mockResolvedValueOnce(pageResponse([alice]))
   const user = userEvent.setup()
   render(<App />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load users')
