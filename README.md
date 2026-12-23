@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/stratocloud.png" alt="StratoCloud" width="260">
+  <img src="images/stratocloud.png" alt="StratoCloud" width="260">
 </p>
 
 Strato Cloud Take Home
@@ -7,6 +7,10 @@ Strato Cloud Take Home
 Simple React.js app that consumes the Go API and displays the table with live-computed values.
 
 My implementation contains a simple, yet extensible, backend and frontend. I purposefully chose to lean towards extensibility & modularity, even though this is only a take-home assesment. The reason lies in the nature of security compliance systems, where they are expected to be adaptable to lots of new feature requests.
+
+**AI disclosure**
+
+AI was used in the creation of this take home during some part of development, debugging & research, but architectural decision making was always 100% human-driven
 
 ## How to run
 
@@ -68,6 +72,8 @@ npm test
 
 
 ## Architecture & trade-offs
+
+![The React dashboard requests users from the Go API, which queries SQLite for a page and a total count. Goose runs migrations and seeds 190 users at startup.](images/system-design.png)
 
 Architectural trade-offs
 1. **SQLite + Go driver**
